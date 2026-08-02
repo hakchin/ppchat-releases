@@ -1,19 +1,41 @@
 #!/bin/sh
 # ppchat CLI installer (Ppoppo Chat Console Client)
 # Usage: curl -fsSL https://raw.githubusercontent.com/hakchin/ppoppo-releases/main/install.sh | sh
+#
+# Environment:
+#   PPOPPO_INSTALL_DIR   where to install       (default: /usr/local/bin)
+#   PPOPPO_VERSION       install this tag       (default: latest release)
+#                        also the escape hatch when the GitHub API rate-limits
 set -eu
 
 # The distribution repo and the PPOPPO_* env namespace keep the platform name;
 # only the shipped binary was renamed ppoppo -> ppchat in v0.6.10.
 REPO="hakchin/ppoppo-releases"
 BINARY="ppchat"
+LEGACY_BINARY="ppoppo"
 INSTALL_DIR="${PPOPPO_INSTALL_DIR:-/usr/local/bin}"
 
 main() {
+    require_downloader
     detect_platform
-    get_latest_version
+    resolve_version
     download_and_install
     verify_installation
+}
+
+die() { echo "Error: $*" >&2; exit 1; }
+
+require_downloader() {
+    if command -v curl >/dev/null 2>&1; then DL=curl
+    elif command -v wget >/dev/null 2>&1; then DL=wget
+    else die "curl or wget is required"
+    fi
+}
+
+# Writes the URL body to stdout. Note the explicit if/else: `cmd_a || cmd_b`
+# would silently retry with the other tool on a genuine 404.
+fetch() {
+    if [ "$DL" = curl ]; then curl -fsSL "$1"; else wget -qO- "$1"; fi
 }
 
 detect_platform() {
@@ -24,46 +46,36 @@ detect_platform() {
         Linux)  OS_TARGET="unknown-linux-gnu" ;;
         Darwin) OS_TARGET="apple-darwin" ;;
         MINGW*|MSYS*|CYGWIN*)
-            echo "Error: Windows detected. Please download from:"
-            echo "  https://github.com/${REPO}/releases/latest"
-            exit 1
+            die "Windows detected. Download manually from:
+  https://github.com/${REPO}/releases/latest"
             ;;
-        *)
-            echo "Error: Unsupported OS: $OS"
-            exit 1
-            ;;
+        *) die "unsupported OS: $OS" ;;
     esac
 
     case "$ARCH" in
         x86_64|amd64)  ARCH_TARGET="x86_64" ;;
         aarch64|arm64) ARCH_TARGET="aarch64" ;;
-        *)
-            echo "Error: Unsupported architecture: $ARCH"
-            exit 1
-            ;;
+        *) die "unsupported architecture: $ARCH" ;;
     esac
 
     TARGET="${ARCH_TARGET}-${OS_TARGET}"
     echo "Detected platform: ${TARGET}"
 }
 
-get_latest_version() {
-    if command -v curl >/dev/null 2>&1; then
-        VERSION=$(curl -fsSL "https://api.github.com/repos/${REPO}/releases/latest" \
-            | grep '"tag_name"' | head -1 | cut -d'"' -f4)
-    elif command -v wget >/dev/null 2>&1; then
-        VERSION=$(wget -qO- "https://api.github.com/repos/${REPO}/releases/latest" \
-            | grep '"tag_name"' | head -1 | cut -d'"' -f4)
-    else
-        echo "Error: curl or wget is required"
-        exit 1
+resolve_version() {
+    if [ -n "${PPOPPO_VERSION:-}" ]; then
+        VERSION="$PPOPPO_VERSION"
+        echo "Requested version: ${VERSION}"
+        return
     fi
 
-    if [ -z "$VERSION" ]; then
-        echo "Error: Could not determine latest version"
-        echo "Check releases at: https://github.com/${REPO}/releases"
-        exit 1
-    fi
+    VERSION=$(fetch "https://api.github.com/repos/${REPO}/releases/latest" \
+        | grep '"tag_name"' | head -1 | cut -d'"' -f4) || true
+
+    [ -n "$VERSION" ] || die "could not determine the latest version.
+  The GitHub API rate-limits unauthenticated requests (60/hour per IP).
+  Pick a tag from https://github.com/${REPO}/releases and pin it:
+    curl -fsSL <installer-url> | PPOPPO_VERSION=v0.0.0 sh"
 
     echo "Latest version: ${VERSION}"
 }
@@ -72,43 +84,80 @@ download_and_install() {
     ASSET_NAME="${BINARY}-${TARGET}.tar.gz"
     URL="https://github.com/${REPO}/releases/download/${VERSION}/${ASSET_NAME}"
 
-    TMPDIR=$(mktemp -d)
-    trap 'rm -rf "$TMPDIR"' EXIT
+    # Not named TMPDIR: that is a special variable mktemp and others consult.
+    WORK=$(mktemp -d)
+    trap 'rm -rf "$WORK"' EXIT
 
     echo "Downloading ${URL}..."
-    if command -v curl >/dev/null 2>&1; then
-        curl -fsSL "$URL" -o "${TMPDIR}/${ASSET_NAME}"
-    else
-        wget -q "$URL" -O "${TMPDIR}/${ASSET_NAME}"
-    fi
+    fetch "$URL" > "${WORK}/${ASSET_NAME}" || die "download failed.
+  Check that ${VERSION} exists and ships ${ASSET_NAME}:
+    https://github.com/${REPO}/releases/tag/${VERSION}
+  Releases before v0.6.10 ship '${LEGACY_BINARY}-<triple>.tar.gz' instead --
+  this installer only installs ${BINARY}."
 
     echo "Extracting..."
-    tar xzf "${TMPDIR}/${ASSET_NAME}" -C "$TMPDIR"
+    tar xzf "${WORK}/${ASSET_NAME}" -C "$WORK" || die "downloaded file is not a valid .tar.gz"
+
+    # Fail here with the archive contents rather than letting `mv` fail opaquely.
+    [ -f "${WORK}/${BINARY}" ] || die "archive did not contain '${BINARY}'.
+  Contents: $(ls -A "$WORK" | tr '\n' ' ')"
+
+    # chmod before the move: after `sudo mv` into a root-owned directory a
+    # non-root chmod is not guaranteed to succeed.
+    chmod +x "${WORK}/${BINARY}"
 
     echo "Installing to ${INSTALL_DIR}/${BINARY}..."
+    [ -d "$INSTALL_DIR" ] || mkdir -p "$INSTALL_DIR" 2>/dev/null || true
     if [ -w "$INSTALL_DIR" ]; then
-        mv "${TMPDIR}/${BINARY}" "${INSTALL_DIR}/${BINARY}"
+        mv "${WORK}/${BINARY}" "${INSTALL_DIR}/${BINARY}"
     else
         echo "Requires elevated permissions to install to ${INSTALL_DIR}"
-        sudo mv "${TMPDIR}/${BINARY}" "${INSTALL_DIR}/${BINARY}"
+        sudo mkdir -p "$INSTALL_DIR"
+        sudo mv "${WORK}/${BINARY}" "${INSTALL_DIR}/${BINARY}"
     fi
-    chmod +x "${INSTALL_DIR}/${BINARY}"
 }
 
 verify_installation() {
-    if command -v "$BINARY" >/dev/null 2>&1; then
+    DEST="${INSTALL_DIR}/${BINARY}"
+    [ -x "$DEST" ] || die "installation failed: ${DEST} is missing or not executable"
+
+    # Verify the file we just wrote -- NOT `command -v`, which searches PATH and
+    # will happily report a different, older copy as if it were this install.
+    INSTALLED=$("$DEST" --version 2>/dev/null || echo "$VERSION")
+
+    echo ""
+    echo "ppchat installed successfully!"
+    echo "  Version: ${INSTALLED}"
+    echo "  Path:    ${DEST}"
+
+    RESOLVED=$(command -v "$BINARY" 2>/dev/null || true)
+    if [ -z "$RESOLVED" ]; then
         echo ""
-        echo "ppchat installed successfully!"
-        echo "  Version: $($BINARY --version 2>/dev/null || echo "$VERSION")"
-        echo "  Path:    $(command -v $BINARY)"
+        echo "Warning: ${INSTALL_DIR} is not in your PATH -- '${BINARY}' will not run yet."
+        echo "  Add it to your shell profile:"
+        echo "    export PATH=\"${INSTALL_DIR}:\$PATH\""
+    elif [ "$RESOLVED" != "$DEST" ]; then
         echo ""
-        echo "Get started:"
-        echo "  ppchat auth import --help"
-    else
-        echo ""
-        echo "ppchat installed to ${INSTALL_DIR}/${BINARY}"
-        echo "Make sure ${INSTALL_DIR} is in your PATH."
+        echo "Warning: another '${BINARY}' comes first in your PATH and shadows this install."
+        echo "  shadowing: ${RESOLVED} ($("$RESOLVED" --version 2>/dev/null || echo 'unknown version'))"
+        echo "  installed: ${DEST} (${INSTALLED})"
+        echo "  Remove the other copy, or put ${INSTALL_DIR} earlier in PATH."
     fi
+
+    # v0.6.10 renamed the binary and deliberately leaves the old one in place.
+    # Only fires for users upgrading across that rename.
+    LEGACY=$(command -v "$LEGACY_BINARY" 2>/dev/null || true)
+    if [ -n "$LEGACY" ]; then
+        echo ""
+        echo "Note: the pre-v0.6.10 binary is still installed at ${LEGACY}."
+        echo "  It is a separate, older program -- your config and session are shared"
+        echo "  and unaffected. Remove it once you have migrated:"
+        echo "    rm -f \"${LEGACY}\""
+    fi
+
+    echo ""
+    echo "Get started:"
+    echo "  ${BINARY} auth import --help"
 }
 
 main
