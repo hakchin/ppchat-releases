@@ -1,10 +1,12 @@
 #!/bin/sh
-# Ppoppo CLI installer
+# ppchat CLI installer (Ppoppo Chat Console Client)
 # Usage: curl -fsSL https://raw.githubusercontent.com/hakchin/ppoppo-releases/main/install.sh | sh
 set -eu
 
+# The distribution repo and the PPOPPO_* env namespace keep the platform name;
+# only the shipped binary was renamed ppoppo -> ppchat in v0.6.10.
 REPO="hakchin/ppoppo-releases"
-BINARY="ppoppo"
+BINARY="ppchat"
 INSTALL_DIR="${PPOPPO_INSTALL_DIR:-/usr/local/bin}"
 
 main() {
@@ -96,15 +98,15 @@ download_and_install() {
 verify_installation() {
     if command -v "$BINARY" >/dev/null 2>&1; then
         echo ""
-        echo "ppoppo installed successfully!"
+        echo "ppchat installed successfully!"
         echo "  Version: $($BINARY --version 2>/dev/null || echo "$VERSION")"
         echo "  Path:    $(command -v $BINARY)"
         echo ""
         echo "Get started:"
-        echo "  ppoppo auth login -e your@email.com"
+        echo "  ppchat auth import --help"
     else
         echo ""
-        echo "ppoppo installed to ${INSTALL_DIR}/${BINARY}"
+        echo "ppchat installed to ${INSTALL_DIR}/${BINARY}"
         echo "Make sure ${INSTALL_DIR} is in your PATH."
     fi
 }
