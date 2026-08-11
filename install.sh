@@ -1,6 +1,6 @@
 #!/bin/sh
 # ppchat CLI installer (Ppoppo Chat Console Client)
-# Usage: curl -fsSL https://raw.githubusercontent.com/hakchin/ppoppo-releases/main/install.sh | sh
+# Usage: curl -fsSL https://raw.githubusercontent.com/hakchin/ppchat-releases/main/install.sh | sh
 #
 # Environment:
 #   PPOPPO_INSTALL_DIR   where to install       (default: /usr/local/bin)
@@ -8,9 +8,12 @@
 #                        also the escape hatch when the GitHub API rate-limits
 set -eu
 
-# The distribution repo and the PPOPPO_* env namespace keep the platform name;
-# only the shipped binary was renamed ppoppo -> ppchat in v0.6.10.
-REPO="hakchin/ppoppo-releases"
+# The PPOPPO_* env namespace keeps the platform name -- it names on-disk state a
+# user already has, so moving it would make an install into a migration. The
+# distribution repo carries no such state and followed the binary:
+# ppoppo-releases -> ppchat-releases (2026-08-12). GitHub redirects the old path
+# for web, API, raw and release downloads, so pre-rename one-liners still work.
+REPO="hakchin/ppchat-releases"
 BINARY="ppchat"
 LEGACY_BINARY="ppoppo"
 INSTALL_DIR="${PPOPPO_INSTALL_DIR:-/usr/local/bin}"
