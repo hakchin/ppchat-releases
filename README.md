@@ -1,32 +1,31 @@
-# Ppoppo CLI Releases
+# ppchat
 
-Pre-built binaries for [Ppoppo](https://ppoppo.com) Chat CLI Client (CCC).
+Release binaries of `ppchat`. Install or update:
 
-## Install
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/hakchin/ppchat-releases/main/install.sh | sh
+```sh
+curl --proto '=https' --tlsv1.2 -fsSL https://get.ppoppo.com/ppchat | sh
 ```
 
-Custom install directory:
+The script checks the archive against `SHA256SUMS` before it runs the binary, places it in
+`~/.local/bin` (`PPOPPO_INSTALL_DIR` to change it) and never uses `sudo`. Set `PPOPPO_VERSION`
+to a tag such as `v1.2.3` on the `sh` side of the pipe to install that release.
 
-```bash
-PPOPPO_INSTALL_DIR=~/.local/bin curl -fsSL https://raw.githubusercontent.com/hakchin/ppchat-releases/main/install.sh | sh
+Once installed:
+
+```sh
+ppchat self status
+ppchat self update
+ppchat self uninstall
 ```
 
-## Platforms
+Each release attaches one `ppchat-<triple>.tar.gz` per platform and `SHA256SUMS`:
 
-| Platform | Asset |
-|----------|-------|
-| Linux x86_64 | `ppchat-x86_64-unknown-linux-gnu.tar.gz` |
-| Linux ARM64 | `ppchat-aarch64-unknown-linux-gnu.tar.gz` |
-| macOS Intel | `ppchat-x86_64-apple-darwin.tar.gz` |
-| macOS Apple Silicon | `ppchat-aarch64-apple-darwin.tar.gz` |
+- `aarch64-apple-darwin`
+- `x86_64-apple-darwin`
+- `aarch64-unknown-linux-gnu`
+- `x86_64-unknown-linux-gnu`
 
-Releases at or after `v0.6.10` ship `ppchat-<triple>.tar.gz` and install a binary
-named `ppchat`. Releases up to `v0.6.9` ship `ppoppo-<triple>.tar.gz` — the
-installer only handles the `ppchat` form, so pin those manually if you need one.
+## Licence
 
-## Manual Download
-
-Download from [Releases](https://github.com/hakchin/ppchat-releases/releases/latest).
+`ppchat` is distributed under the MIT licence. Each archive carries
+`THIRD-PARTY-LICENSES`, the notices of the libraries it links.
