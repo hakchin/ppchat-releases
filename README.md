@@ -18,7 +18,8 @@ ppchat self update
 ppchat self uninstall
 ```
 
-Each release attaches one `ppchat-<triple>.tar.gz` per platform and `SHA256SUMS`:
+Each release attaches one `ppchat-<triple>.tar.gz` per platform, `BUILT_FROM` (the commit
+it was built from) and `SHA256SUMS`:
 
 - `aarch64-apple-darwin`
 - `x86_64-apple-darwin`
